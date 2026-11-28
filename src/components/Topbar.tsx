@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useCallback } from 'react';
-import { Search, Bell, Menu, ChevronDown, X, Sun, Moon, Command, Check } from 'lucide-react';
+import { Search, Bell, Menu, ChevronDown, X, Sun, Moon, Check } from 'lucide-react';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -13,6 +13,7 @@ import { authApi, notificationsApi } from '@/lib/api/services';
 import { getSyncQueuePendingCount } from '@/lib/db/sync';
 import { NetworkStatusChip } from '@/components/network/NetworkStatusChip';
 import { RecentlyViewedMenu } from '@/components/shared/RecentlyViewedMenu';
+import AppLogo from '@/components/ui/AppLogo';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 
 interface TopbarProps {
@@ -137,18 +138,26 @@ export default function Topbar({ onMenuToggle, mobileSidebarOpen, pageTitle }: T
           {mobileSidebarOpen ? <X size={20} className="text-[#6B7280]" /> : <Menu size={20} className="text-[#6B7280]" />}
         </button>
 
+        <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40">
+          <AppLogo size={34} />
+          <span className="hidden lg:flex flex-col leading-tight min-w-0">
+            <span className="text-[13px] font-semibold text-[#1C1917] dark:text-slate-100 truncate">Carschek</span>
+            <span className="text-[11px] text-[#6B7280] truncate">Vehicle inspection platform</span>
+          </span>
+        </Link>
+
         {pageTitle && (
           <h1 className="hidden md:block text-base font-semibold text-[#1F2937] dark:text-slate-100 truncate">{pageTitle}</h1>
         )}
 
         <button
           onClick={openSearch}
-          className="hidden sm:flex flex-1 max-w-sm items-center gap-2 px-3 py-2 bg-[#F4F6F8] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 rounded-lg text-sm text-[#9CA3AF] hover:border-[#ff8a65] transition-colors"
+          className="hidden sm:flex flex-1 max-w-md items-center gap-2 px-3 py-2 bg-[#F4F6F8] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 rounded-xl text-sm text-[#9CA3AF] hover:border-[#E8B931] transition-colors"
         >
           <Search size={15} />
-          <span className="flex-1 text-left">Search…</span>
-          <kbd className="flex items-center gap-0.5 text-[10px] font-mono text-[#9CA3AF]">
-            <Command size={10} />K
+          <span className="flex-1 text-left">Search admin menu...</span>
+          <kbd className="flex items-center gap-0.5 text-[10px] font-mono text-[#9CA3AF] border border-[#E5E7EB] dark:border-slate-600 rounded px-1.5 py-0.5">
+            {mounted && typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
           </kbd>
         </button>
 

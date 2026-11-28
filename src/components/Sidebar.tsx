@@ -1,15 +1,17 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { isAppointmentUnconfirmed } from '@/lib/appointments/logic';
 import { appointmentsApi, ordersApi, reportsApi } from '@/lib/api/services';
-import AppLogo from '@/components/ui/AppLogo';
+import { getCarschekRole } from '@/lib/auth/session';
+import { roleMeta } from '@/lib/staff/roles';
 import {
   LayoutDashboard, ClipboardList, Users, FileText, Car, Gavel, UserCircle,
   MessageSquare, Tag, ShoppingBag, Handshake, DollarSign, Bell, Settings,
-  ChevronLeft, ChevronRight, ChevronDown, LogOut, X, Database, Calendar, BarChart2,
+  ChevronLeft, ChevronRight, ChevronDown, X, Database, Calendar, BarChart2,
   Activity, Shield, Layers, BookOpen, Smartphone, ArrowRightLeft, FileEdit, TrendingUp, Briefcase, BadgeDollarSign,
-  AlertTriangle, Brain, Cpu,
+  AlertTriangle, Brain, Cpu, ArrowLeft, Search, Home, ListChecks, Store, Landmark, Library,
 } from 'lucide-react';
 
 type NavSubItem = { label: string; path: string; unconfirmedBadge?: boolean };
@@ -22,9 +24,18 @@ type NavItem = {
   subItems?: NavSubItem[];
 };
 
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+type NavGroup = {
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  items: NavItem[];
+};
+
+const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Overview',
+    description: 'Dashboards and live operations',
+    icon: Home,
     items: [
       { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard', badge: null },
       { icon: Briefcase, label: 'Ops Dashboard', path: '/admin-dashboard', badge: null },
@@ -32,6 +43,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Operations',
+    description: 'Orders, inspectors, and appointments',
+    icon: ListChecks,
     items: [
       { icon: ClipboardList, label: 'Inspection Orders', path: '/orders', badge: null },
       { icon: Smartphone, label: 'Inspector App', path: '/inspector-app', badge: null },
@@ -53,6 +66,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Cars',
+    description: 'Vehicle inventory and auctions',
+    icon: Car,
     items: [
       { icon: Car, label: 'Cars', path: '/cars', badge: null },
       { icon: Gavel, label: 'Auctions', path: '/auctions', badge: null },
@@ -60,6 +75,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Customers',
+    description: 'Customers, CRM, and offers',
+    icon: Users,
     items: [
       { icon: UserCircle, label: 'Customers', path: '/customers', badge: null },
       { icon: MessageSquare, label: 'CRM', path: '/crm', badge: null },
@@ -68,6 +85,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Marketplace',
+    description: 'Listings and active deals',
+    icon: Store,
     items: [
       { icon: ShoppingBag, label: 'Listings', path: '/listings', badge: null },
       { icon: Handshake, label: 'Deals', path: '/deals', badge: '3' },
@@ -75,6 +94,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Finance',
+    description: 'Payments, valuation, and insights',
+    icon: Landmark,
     items: [
       { icon: DollarSign, label: 'Finance', path: '/finance', badge: null },
       { icon: BadgeDollarSign, label: 'Vehicle Valuation', path: '/vehicle-valuation', badge: null },
@@ -85,6 +106,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Reference Data',
+    description: 'Brands, models, and model years',
+    icon: Library,
     items: [
       { icon: Layers, label: 'Brands', path: '/reference/brands', badge: null },
       { icon: BookOpen, label: 'Car Models', path: '/reference/models', badge: null },
@@ -93,6 +116,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'System',
+    description: 'Access, activity, and settings',
+    icon: Settings,
     items: [
       { icon: Bell, label: 'Notifications', path: '/notifications', badge: '8' },
       { icon: Activity, label: 'Activity Log', path: '/activity', badge: null },
@@ -106,6 +131,34 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+function formatCount(n: number): string {
+  return n > 99 ? '99+' : String(n);
+}
+
+function isItemActive(path: string, currentPath: string): boolean {
+  if (!currentPath) return false;
+  if (path === '/dashboard') return currentPath === '/dashboard' || currentPath === '/';
+  if (path === '/admin-dashboard') return currentPath.startsWith('/admin-dashboard');
+  if (path === '/settings') return currentPath === '/settings' || currentPath === '/settings/';
+  if (path === '/settings/migration') return currentPath.startsWith('/settings/migration');
+  if (path === '/drafts') return currentPath.startsWith('/drafts');
+  if (path === '/investor-dashboard') return currentPath.startsWith('/investor-dashboard');
+  return currentPath === path || currentPath.startsWith(`${path}/`);
+}
+
+function subIsActive(subPath: string, currentPath: string): boolean {
+  if (currentPath === subPath) return true;
+  if (subPath === '/appointments') return false;
+  return currentPath.startsWith(`${subPath}/`);
+}
+
+function groupContainsPath(group: NavGroup, currentPath: string): boolean {
+  return group.items.some(item => {
+    if (isItemActive(item.path, currentPath)) return true;
+    return item.subItems?.some(sub => subIsActive(sub.path, currentPath)) ?? false;
+  });
+}
+
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
@@ -114,11 +167,19 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClose }: SidebarProps) {
+  const router = useRouter();
   const [unconfirmedApt, setUnconfirmedApt] = useState<number | null>(null);
   const [orderCount, setOrderCount] = useState<number | null>(null);
   const [reportCount, setReportCount] = useState<number | null>(null);
-  /** Submenus (e.g. Appointments) start collapsed; open via chevron only */
   const [expandedBranches, setExpandedBranches] = useState<Record<string, boolean>>({});
+  const [browsingGroup, setBrowsingGroup] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [roleLabel, setRoleLabel] = useState('Super Admin');
+
+  useEffect(() => {
+    const role = getCarschekRole();
+    if (role) setRoleLabel(roleMeta(role).label);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -150,234 +211,289 @@ export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClos
     };
   }, []);
 
-  const isActive = (path: string) => {
-    if (path === '/dashboard') return currentPath === '/dashboard' || currentPath === '/';
-    if (path === '/admin-dashboard') return currentPath.startsWith('/admin-dashboard');
-    if (path === '/settings') {
-      return currentPath === '/settings' || currentPath === '/settings/';
+  useEffect(() => {
+    setBrowsingGroup(null);
+    setQuery('');
+    NAV_GROUPS.forEach(group => {
+      group.items.forEach(item => {
+        if (item.subItems?.some(sub => subIsActive(sub.path, currentPath))) {
+          setExpandedBranches(prev => ({ ...prev, [item.path]: true }));
+        }
+      });
+    });
+  }, [currentPath]);
+
+  const routeGroup = NAV_GROUPS.find(group => groupContainsPath(group, currentPath)) ?? NAV_GROUPS[0];
+  const selectedGroup = NAV_GROUPS.find(group => group.label === browsingGroup) ?? routeGroup;
+  const trimmed = query.trim().toLowerCase();
+
+  const itemCount = (item: NavItem): number | null => {
+    if (item.path === '/orders') return orderCount;
+    if (item.path === '/reports') return reportCount;
+    if (item.path === '/appointments' && unconfirmedApt != null && unconfirmedApt > 0) return unconfirmedApt;
+    if (item.badge != null) {
+      const n = Number(item.badge);
+      return Number.isFinite(n) ? n : null;
     }
-    if (path === '/settings/migration') return currentPath.startsWith('/settings/migration');
-    if (path === '/drafts') return currentPath.startsWith('/drafts');
-    if (path === '/investor-dashboard') return currentPath.startsWith('/investor-dashboard');
-    return currentPath.startsWith(path);
+    return null;
+  };
+
+  const subCount = (sub: NavSubItem): number | null => {
+    if (sub.unconfirmedBadge && unconfirmedApt != null && unconfirmedApt > 0) return unconfirmedApt;
+    return null;
+  };
+
+  const groupAttention = (group: NavGroup): number => {
+    return group.items.reduce((sum, item) => {
+      const own = itemCount(item);
+      const nested = item.subItems?.reduce((inner, sub) => inner + (subCount(sub) ?? 0), 0) ?? 0;
+      const parentAlreadyCountsNested = item.path === '/appointments';
+      return sum + (own ?? 0) + (parentAlreadyCountsNested ? 0 : nested);
+    }, 0);
+  };
+
+  const visibleGroups = useMemo(() => {
+    if (!trimmed) return [selectedGroup];
+    return NAV_GROUPS.map(group => {
+      const groupHit = group.label.toLowerCase().includes(trimmed) || group.description.toLowerCase().includes(trimmed);
+      const items = group.items.flatMap(item => {
+        const itemHit = item.label.toLowerCase().includes(trimmed);
+        const matchingSubs = item.subItems?.filter(sub => sub.label.toLowerCase().includes(trimmed)) ?? [];
+        if (groupHit || itemHit) return [item];
+        if (matchingSubs.length > 0) return [{ ...item, subItems: matchingSubs }];
+        return [];
+      });
+      return { ...group, items };
+    }).filter(group => group.items.length > 0);
+  }, [trimmed, selectedGroup]);
+
+  const goBack = () => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push('/dashboard');
+  };
+
+  const selectGroup = (label: string) => {
+    setBrowsingGroup(label);
+    setQuery('');
+    if (collapsed) onToggle();
   };
 
   return (
-    <aside
-      className={`
-        flex flex-col bg-[#ff5722] text-white transition-all duration-300 ease-in-out flex-shrink-0 h-full
-        ${collapsed ? 'w-16' : 'w-64'}
-      `}
-    >
-      {/* Logo */}
-      <div className={`flex items-center h-16 px-4 border-b border-white/10 flex-shrink-0 ${collapsed ? 'justify-center' : 'gap-3'}`}>
-        <Link
-          href="/dashboard"
-          onClick={onMobileClose}
-          className={`flex items-center min-w-0 rounded-lg flex-1 focus-visible:ring-offset-[#ff5722] ${collapsed ? 'justify-center flex-none' : ''}`}
-        >
-          <AppLogo size={collapsed ? 36 : 52} />
-        </Link>
-        {!collapsed && onMobileClose && (
+    <aside className="flex h-full bg-white dark:bg-slate-950">
+      <div className="flex w-[72px] flex-shrink-0 flex-col border-r border-[#E7E2DA] bg-[#F6F3EE] dark:border-slate-700 dark:bg-[#1C1917]">
+        <nav className="flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2 py-3 scrollbar-hide" aria-label="Menu groups">
+          {NAV_GROUPS.map(group => {
+            const Icon = group.icon;
+            const selected = group.label === selectedGroup.label;
+            const attention = groupAttention(group);
+            return (
+              <React.Fragment key={group.label}>
+                {group.label === 'System' && (
+                  <span className="my-1 h-px w-7 bg-[#E4DDD4] dark:bg-slate-700" aria-hidden />
+                )}
+                <button
+                  type="button"
+                  onClick={() => selectGroup(group.label)}
+                  title={group.label}
+                  aria-label={attention > 0 ? `${group.label}, ${formatCount(attention)} need attention` : group.label}
+                  aria-pressed={selected}
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-2xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40 ${
+                    selected
+                      ? 'bg-[#F5C400] text-[#1F2937] shadow-sm'
+                      : 'text-[#6B7280] hover:bg-[#EFEAE3] hover:text-[#1F2937] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <Icon size={20} />
+                  {attention > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#C0392B] ring-2 ring-[#F6F3EE] dark:ring-[#1C1917]" />
+                  )}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+
+        <div className="hidden md:flex flex-shrink-0 justify-center border-t border-[#E7E2DA] p-3 dark:border-slate-700">
           <button
-            onClick={onMobileClose}
-            className="md:hidden w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors flex-shrink-0"
-            aria-label="Close menu"
+            type="button"
+            onClick={onToggle}
+            className="hidden h-11 w-11 items-center justify-center rounded-2xl text-[#6B7280] transition-colors hover:bg-[#EFEAE3] hover:text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40 md:flex dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <X size={18} className="text-white/70" />
+            {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
           </button>
-        )}
+        </div>
       </div>
 
-      {/* Nav */}
-      <nav className="flex-1 overflow-y-auto py-4 scrollbar-hide">
-        {NAV_GROUPS.map(group => (
-          <div key={`group-${group.label}`} className="mb-5">
-            {!collapsed && (
-              <p className="px-4 mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/35">
-                {group.label}
-              </p>
+      <div
+        className={`overflow-hidden transition-[width] duration-300 ease-in-out ${
+          collapsed ? 'w-[268px] md:w-0' : 'w-[268px]'
+        }`}
+      >
+        <div className="flex h-full w-[268px] min-w-[268px] flex-col border-r border-[#E7E2DA] bg-white dark:border-slate-700 dark:bg-slate-950">
+          <div className="flex-shrink-0 px-4 pb-3 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={goBack}
+                className="inline-flex items-center gap-1.5 rounded-lg py-1 text-sm text-[#6B7280] transition-colors hover:text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40 dark:hover:text-slate-100"
+              >
+                <ArrowLeft size={15} />
+                Go back
+              </button>
+              {onMobileClose && (
+                <button
+                  type="button"
+                  onClick={onMobileClose}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6B7280] hover:bg-[#F6F3EE] md:hidden dark:hover:bg-slate-800"
+                  aria-label="Close menu"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+
+            <div className="mt-4 flex items-start justify-between gap-2">
+              <h2 className="text-[1.35rem] font-semibold leading-tight tracking-tight text-[#1C1917] dark:text-slate-100">
+                {trimmed ? 'All menus' : selectedGroup.label}
+              </h2>
+              <span className="mt-1 shrink-0 rounded-full border border-[#E8B931] bg-[#FFF8E1] px-2 py-0.5 text-[10px] font-semibold leading-none text-[#A16207] dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                {roleLabel}
+              </span>
+            </div>
+            <p className="mt-1 text-[13px] text-[#6B7280] dark:text-slate-400">
+              {trimmed ? 'Matches across every menu group' : selectedGroup.description}
+            </p>
+
+            <label className="relative mt-4 block">
+              <span className="sr-only">Search all menus</span>
+              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
+              <input
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                placeholder="Search all menus"
+                autoComplete="off"
+                className="h-10 w-full rounded-xl border border-[#E5E7EB] bg-white pl-9 pr-3 text-sm text-[#1F2937] outline-none transition-colors placeholder:text-[#9CA3AF] focus:border-[#E8B931] focus:ring-2 focus:ring-[#F5C400]/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </label>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto px-3 pb-4 scrollbar-hide" aria-label="Section menu">
+            {visibleGroups.length === 0 && (
+              <p className="px-3 py-8 text-center text-sm text-[#6B7280]">No menus match “{query.trim()}”.</p>
             )}
-            {group.items.map(item => {
-              if (item.subItems?.length) {
-                const branchActive =
-                  isActive(item.path) || item.subItems.some(s => currentPath.startsWith(s.path));
-                const branchOpen = expandedBranches[item.path] === true;
+            {visibleGroups.map(group => (
+              <div key={group.label} className={trimmed ? 'mb-4' : ''}>
+                {trimmed && (
+                  <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                    {group.label}
+                  </p>
+                )}
+                {group.items.map(item => {
+                  const count = itemCount(item);
+                  const badgeLabel = count != null && count > 0 ? formatCount(count) : null;
+                  const childHit = item.subItems?.some(sub => subIsActive(sub.path, currentPath)) ?? false;
+                  const explicit = expandedBranches[item.path];
+                  const branchOpen = Boolean(trimmed) || (explicit !== undefined ? explicit : childHit);
+                  const parentActive = childHit ? !branchOpen : isItemActive(item.path, currentPath);
 
-                if (collapsed) {
-                  return (
-                    <Link
-                      key={`nav-branch-${item.path}`}
-                      href={item.path}
-                      onClick={onMobileClose}
-                      className={`
-                        relative flex items-center justify-center gap-3 mx-2 px-3 rounded-lg mb-0.5 transition-all duration-150 group
-                        min-h-[40px] focus-visible:ring-offset-[#ff5722]
-                        ${branchActive
-                          ? 'bg-white/15 text-white' :'text-white/60 hover:bg-white/10 hover:text-white'
-                        }
-                      `}
-                      title={item.label}
-                    >
-                      {branchActive && (
-                        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#ff8a65] rounded-r-full" />
-                      )}
-                      <item.icon size={17} className="flex-shrink-0" />
-                      <div className="absolute left-full ml-2 px-2 py-1 bg-[#1F2937] text-white text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg">
-                        {item.label}
-                      </div>
-                    </Link>
-                  );
-                }
-
-                return (
-                  <div key={`nav-branch-${item.path}`} className="mb-1">
-                    <div
-                      className={`
-                        flex items-stretch mx-2 rounded-lg mb-0.5 transition-all duration-150 overflow-hidden
-                        ${branchActive ? 'bg-white/15 text-white' : 'text-white/60'}
-                      `}
-                    >
-                      <Link
-                        href={item.path}
-                        onClick={onMobileClose}
-                        className={`
-                          relative flex flex-1 items-center gap-3 min-w-0 pl-3 pr-1 py-2 min-h-[40px] focus-visible:ring-offset-[#ff5722]
-                          ${branchActive ? 'text-white' : 'hover:bg-white/10 hover:text-white'}
-                        `}
-                      >
-                        {branchActive && (
-                          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#ff8a65] rounded-r-full" />
-                        )}
-                        <item.icon size={17} className="flex-shrink-0" />
-                        <span className="text-sm font-medium flex-1 truncate">{item.label}</span>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.preventDefault();
-                          setExpandedBranches(prev => ({ ...prev, [item.path]: !prev[item.path] }));
-                        }}
-                        aria-expanded={branchOpen}
-                        aria-label={branchOpen ? `Collapse ${item.label} submenu` : `Expand ${item.label} submenu`}
-                        className={`
-                          flex-shrink-0 px-2 flex items-center justify-center rounded-r-lg transition-colors
-                          ${branchActive ? 'hover:bg-white/10 text-white' : 'hover:bg-white/10 hover:text-white text-white/70'}
-                        `}
-                      >
-                        <ChevronDown
-                          size={16}
-                          className={`transition-transform duration-200 ${branchOpen ? 'rotate-180' : ''}`}
-                          aria-hidden
-                        />
-                      </button>
-                    </div>
-                    {branchOpen &&
-                      item.subItems.map(sub => {
-                        const subActive = currentPath === sub.path || currentPath.startsWith(`${sub.path}/`);
-                        const uBadge =
-                          sub.unconfirmedBadge && unconfirmedApt != null && unconfirmedApt > 0
-                            ? unconfirmedApt
-                            : null;
-                        return (
+                  if (item.subItems?.length) {
+                    return (
+                      <div key={item.path} className="mb-0.5">
+                        <div className={`flex items-stretch overflow-hidden rounded-xl ${parentActive ? 'bg-[#FBF6E4] dark:bg-amber-400/15' : ''}`}>
                           <Link
-                            key={`nav-${sub.path}`}
-                            href={sub.path}
+                            href={item.path}
                             onClick={onMobileClose}
-                            className={`
-                              relative flex items-center gap-2 mx-2 pl-9 pr-3 rounded-lg mb-0.5 transition-all duration-150
-                              min-h-[36px] text-[13px]
-                              ${subActive ? 'bg-white/10 text-white' : 'text-white/55 hover:bg-white/10 hover:text-white'}
-                            `}
+                            className={`flex min-h-[42px] flex-1 items-center gap-3 rounded-xl py-2 pl-3 pr-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40 ${
+                              parentActive
+                                ? 'font-medium text-[#1C1917] dark:text-slate-100'
+                                : 'text-[#4B5563] hover:bg-[#F6F3EE] dark:text-slate-300 dark:hover:bg-slate-800'
+                            }`}
+                            aria-current={parentActive ? 'page' : undefined}
                           >
-                            {subActive && (
-                              <span className="absolute left-2 top-1/2 -translate-y-1/2 w-0.5 h-4 bg-[#ff8a65] rounded-r-full" />
-                            )}
-                            <span className="flex-1 truncate">{sub.label}</span>
-                            {uBadge != null && (
-                              <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                                {uBadge}
+                            <item.icon size={18} className="flex-shrink-0" />
+                            <span className="flex-1 truncate">{item.label}</span>
+                            {badgeLabel && (
+                              <span className="rounded-full bg-[#C0392B] px-1.5 py-0.5 text-center text-[10px] font-bold text-white min-w-[18px]">
+                                {badgeLabel}
                               </span>
                             )}
                           </Link>
-                        );
-                      })}
-                  </div>
-                );
-              }
+                          <button
+                            type="button"
+                            onClick={() => setExpandedBranches(prev => ({ ...prev, [item.path]: !branchOpen }))}
+                            aria-expanded={branchOpen}
+                            aria-label={branchOpen ? `Collapse ${item.label}` : `Expand ${item.label}`}
+                            className="flex w-9 flex-shrink-0 items-center justify-center text-[#6B7280] hover:text-[#1F2937] dark:hover:text-slate-100"
+                          >
+                            <ChevronDown size={16} className={`transition-transform duration-200 ${branchOpen ? '' : '-rotate-90'}`} />
+                          </button>
+                        </div>
+                        {branchOpen && (
+                          <div className="mt-0.5 space-y-0.5">
+                            {item.subItems.map(sub => {
+                              const subActive = subIsActive(sub.path, currentPath);
+                              const nested = subCount(sub);
+                              const nestedLabel = nested != null && nested > 0 ? formatCount(nested) : null;
+                              return (
+                                <Link
+                                  key={sub.path}
+                                  href={sub.path}
+                                  onClick={onMobileClose}
+                                  aria-current={subActive ? 'page' : undefined}
+                                  className={`flex min-h-[38px] items-center gap-3 rounded-xl py-1.5 pl-11 pr-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40 ${
+                                    subActive
+                                      ? 'bg-[#FBF6E4] font-medium text-[#1C1917] dark:bg-amber-400/15 dark:text-slate-100'
+                                      : 'text-[#4B5563] hover:bg-[#F6F3EE] dark:text-slate-300 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${subActive ? 'bg-[#1C1917] dark:bg-amber-200' : 'bg-[#9CA3AF]'}`} />
+                                  <span className="flex-1 truncate">{sub.label}</span>
+                                  {nestedLabel && (
+                                    <span className="rounded-full bg-[#C0392B] px-1.5 py-0.5 text-center text-[10px] font-bold text-white min-w-[18px]">
+                                      {nestedLabel}
+                                    </span>
+                                  )}
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
 
-              const active = isActive(item.path);
-              const liveBadge =
-                item.path === '/orders'
-                  ? orderCount
-                  : item.path === '/reports'
-                    ? reportCount
-                    : item.badge != null
-                      ? Number(item.badge)
-                      : null;
-              const badgeLabel =
-                liveBadge != null && liveBadge > 0 ? (liveBadge > 99 ? '99+' : String(liveBadge)) : null;
-              return (
-                <Link
-                  key={`nav-${item.path}`}
-                  href={item.path}
-                  onClick={onMobileClose}
-                  className={`
-                    relative flex items-center gap-3 mx-2 px-3 rounded-lg mb-0.5 transition-all duration-150 group
-                    min-h-[40px] focus-visible:ring-offset-[#ff5722]
-                    ${active
-                      ? 'bg-white/15 text-white' : 'text-white/60 hover:bg-white/10 hover:text-white'
-                    }
-                  `}
-                >
-                  {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#ff8a65] rounded-r-full" />}
-                  <item.icon size={17} className="flex-shrink-0" />
-                  {!collapsed && (
-                    <span className="text-sm font-medium flex-1 truncate">{item.label}</span>
-                  )}
-                  {!collapsed && badgeLabel && (
-                    <span className="bg-[#ff8a65] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                      {badgeLabel}
-                    </span>
-                  )}
-                  {collapsed && badgeLabel && (
-                    <span className="absolute top-1 right-1 w-2 h-2 bg-[#ff8a65] rounded-full" />
-                  )}
-                  {collapsed && (
-                    <div className="absolute left-full ml-2 px-2 py-1 bg-[#1F2937] text-white text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg">
-                      {item.label}
-                    </div>
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-
-      {/* Bottom */}
-      <div className="border-t border-white/10 p-3 flex-shrink-0">
-        <button
-          onClick={onToggle}
-          className="w-full hidden md:flex items-center justify-center gap-2 py-2 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-all text-xs min-h-[36px]"
-        >
-          {collapsed ? <ChevronRight size={16} /> : <><ChevronLeft size={16} /><span>Collapse</span></>}
-        </button>
-        <Link
-          href="/authentication-screen"
-          className={`mt-2 flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/10 cursor-pointer transition-all min-h-[44px] ${collapsed ? 'justify-center' : ''}`}
-        >
-          <div className="w-8 h-8 rounded-full bg-[#ff8a65] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-            PN
-          </div>
-          {!collapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-white truncate">Promise Ndem</p>
-              <p className="text-[10px] text-white/50 truncate">Super Admin</p>
-            </div>
-          )}
-          {!collapsed && <LogOut size={14} className="text-white/40 flex-shrink-0" />}
-        </Link>
+                  const active = isItemActive(item.path, currentPath);
+                  return (
+                    <Link
+                      key={item.path}
+                      href={item.path}
+                      onClick={onMobileClose}
+                      aria-current={active ? 'page' : undefined}
+                      className={`mb-0.5 flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]/40 ${
+                        active
+                          ? 'bg-[#FBF6E4] font-medium text-[#1C1917] dark:bg-amber-400/15 dark:text-slate-100'
+                          : 'text-[#4B5563] hover:bg-[#F6F3EE] dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <item.icon size={18} className="flex-shrink-0" />
+                      <span className="flex-1 truncate">{item.label}</span>
+                      {badgeLabel && (
+                        <span className="rounded-full bg-[#C0392B] px-1.5 py-0.5 text-center text-[10px] font-bold text-white min-w-[18px]">
+                          {badgeLabel}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </div>
       </div>
     </aside>
   );
