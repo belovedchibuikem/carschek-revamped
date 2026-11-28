@@ -302,21 +302,17 @@ export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClos
                   aria-pressed={selected}
                   className={`flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5722]/40 ${
                     selected
-                      ? 'text-[#ff5722]'
+                      ? 'bg-[#ff5722] text-white shadow hover:bg-[#e64a19]'
                       : 'text-[#6B7280] hover:bg-white hover:text-[#1F2937] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
                   }`}
                 >
-                  <span
-                    className={`relative flex h-10 w-10 items-center justify-center rounded-2xl ${
-                      selected ? 'bg-[#ff5722] text-white shadow-sm' : ''
-                    }`}
-                  >
+                  <span className="relative flex h-10 w-10 items-center justify-center rounded-2xl">
                     <Icon size={18} />
                     {attention > 0 && (
-                      <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#C0392B] ring-2 ring-[#F4F6F8] dark:ring-slate-900" />
+                      <span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#C0392B] ring-2 ${selected ? 'ring-[#ff5722]' : 'ring-[#F4F6F8] dark:ring-slate-900'}`} />
                     )}
                   </span>
-                  <span className={`text-center text-[10px] font-semibold leading-tight ${selected ? 'text-[#ff5722]' : ''}`}>
+                  <span className="text-center text-[10px] font-semibold leading-tight">
                     {group.label}
                   </span>
                 </button>
@@ -413,13 +409,13 @@ export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClos
                   if (item.subItems?.length) {
                     return (
                       <div key={item.path} className="mb-0.5">
-                        <div className={`flex items-stretch overflow-hidden rounded-xl ${parentActive ? 'bg-[#ff5722]/10 dark:bg-[#ff5722]/15' : ''}`}>
+                        <div className={`flex items-stretch overflow-hidden rounded-xl ${parentActive ? 'bg-[#ff5722] text-white shadow' : ''}`}>
                           <Link
                             href={item.path}
                             onClick={onMobileClose}
                             className={`flex min-h-[42px] flex-1 items-center gap-3 rounded-xl py-2 pl-3 pr-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5722]/40 ${
                               parentActive
-                                ? 'font-medium text-[#ff5722] dark:text-[#ff8a65]'
+                                ? 'font-semibold text-white'
                                 : 'text-[#4B5563] hover:bg-[#F4F6F8] dark:text-slate-300 dark:hover:bg-slate-800'
                             }`}
                             aria-current={parentActive ? 'page' : undefined}
@@ -437,7 +433,7 @@ export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClos
                             onClick={() => setExpandedBranches(prev => ({ ...prev, [item.path]: !branchOpen }))}
                             aria-expanded={branchOpen}
                             aria-label={branchOpen ? `Collapse ${item.label}` : `Expand ${item.label}`}
-                            className="flex w-9 flex-shrink-0 items-center justify-center text-[#6B7280] hover:text-[#1F2937] dark:hover:text-slate-100"
+                            className={`flex w-9 flex-shrink-0 items-center justify-center ${parentActive ? 'text-white' : 'text-[#6B7280] hover:text-[#1F2937] dark:hover:text-slate-100'}`}
                           >
                             <ChevronDown size={16} className={`transition-transform duration-200 ${branchOpen ? '' : '-rotate-90'}`} />
                           </button>
@@ -456,11 +452,11 @@ export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClos
                                   aria-current={subActive ? 'page' : undefined}
                                   className={`flex min-h-[38px] items-center gap-3 rounded-xl py-1.5 pl-11 pr-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5722]/40 ${
                                     subActive
-                                      ? 'bg-[#ff5722]/10 font-medium text-[#ff5722] dark:bg-[#ff5722]/15 dark:text-[#ff8a65]'
+                                      ? 'bg-[#ff5722] font-semibold text-white shadow'
                                       : 'text-[#4B5563] hover:bg-[#F4F6F8] dark:text-slate-300 dark:hover:bg-slate-800'
                                   }`}
                                 >
-                                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${subActive ? 'bg-[#ff5722] dark:bg-[#ff8a65]' : 'bg-[#9CA3AF]'}`} />
+                                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${subActive ? 'bg-white' : 'bg-[#9CA3AF]'}`} />
                                   <span className="flex-1 truncate">{sub.label}</span>
                                   {nestedLabel && (
                                     <span className="rounded-full bg-[#C0392B] px-1.5 py-0.5 text-center text-[10px] font-bold text-white min-w-[18px]">
@@ -485,7 +481,7 @@ export default function Sidebar({ collapsed, onToggle, currentPath, onMobileClos
                       aria-current={active ? 'page' : undefined}
                       className={`mb-0.5 flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5722]/40 ${
                         active
-                          ? 'bg-[#ff5722]/10 font-medium text-[#ff5722] dark:bg-[#ff5722]/15 dark:text-[#ff8a65]'
+                          ? 'bg-[#ff5722] font-semibold text-white shadow'
                           : 'text-[#4B5563] hover:bg-[#F4F6F8] dark:text-slate-300 dark:hover:bg-slate-800'
                       }`}
                     >
