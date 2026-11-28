@@ -152,7 +152,7 @@ export default function Topbar({ onMenuToggle, mobileSidebarOpen, pageTitle }: T
 
         <button
           onClick={openSearch}
-          className="hidden sm:flex flex-1 max-w-md items-center gap-2 px-3 py-2 bg-[#F4F6F8] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 rounded-xl text-sm text-[#9CA3AF] hover:border-[#E8B931] transition-colors"
+          className="hidden sm:flex flex-1 max-w-md items-center gap-2 px-3 py-2 bg-[#F4F6F8] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 rounded-xl text-sm text-[#9CA3AF] hover:border-[#ff8a65] transition-colors"
         >
           <Search size={15} />
           <span className="flex-1 text-left">Search admin menu...</span>
